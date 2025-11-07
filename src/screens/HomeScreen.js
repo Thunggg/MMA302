@@ -4,6 +4,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Storage from "../storage/storage";
 import { APP_CONFIG } from "../config/template";
+import { Alert } from "react-native";
 
 export default function HomeScreen({ navigation }) {
   const [items, setItems] = useState([]);
@@ -12,12 +13,17 @@ export default function HomeScreen({ navigation }) {
   const loadItems = useCallback(async () => {
     try {
       const data = await Storage.getItems();
-      setItems(data);
+
+      // Sắp xếp theo ngày giảm dần (mới nhất lên đầu)
+    const sorted = data.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+      setItems(sorted);
     } catch (error) {
       console.error("HomeScreen: Error loading items:", error);
     }
   }, []);
 
+  
   useEffect(() => {
     if (isFocused) {
       loadItems();
@@ -27,15 +33,38 @@ export default function HomeScreen({ navigation }) {
   const statusKey = APP_CONFIG.statusFieldKey;
   const idKey = APP_CONFIG.idFieldKey;
 
-  const primaryField = APP_CONFIG.fields.find(f => f.list && f.type !== "boolean");
-  const secondaryField = APP_CONFIG.fields.filter(f => f.key !== primaryField?.key && f.list && f.type !== "boolean")[0];
-  const ratingField = APP_CONFIG.fields.find(f => f.key === "rating") || APP_CONFIG.fields.find(f => f.type === "number" && f.list);
+  const listFields = APP_CONFIG.fields.filter(f => f.list) // Chỉ lấy 1000 fields đầu tiên
+  const listItemActive = items.filter(it => !Boolean(it[statusKey]));
 
   const renderItem = ({ item }) => {
     const isMarked = Boolean(item[statusKey]);
-    const primaryText = primaryField ? String(item[primaryField.key] ?? "") : "";
-    const secondaryText = secondaryField ? String(item[secondaryField.key] ?? "") : "";
-    const ratingText = ratingField ? `Rating: ${item[ratingField.key]} ⭐` : "";
+
+    const formattedValue = (f) => {
+      const v = item[f.key];
+      if (f.type === "boolean") return v ? "✅" : "❌";
+      if (f.key === "rating" && (typeof v === "number" || typeof v === "string")) return `${v} ⭐`;
+      return String(v ?? "");
+    };
+
+    const handleDelete = (itemId) => {
+  Alert.alert(
+    "Confirm Delete",
+    "Are you sure you want to delete this item?",
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          const updatedItems = items.filter((it) => it[idKey] !== itemId);
+          setItems(updatedItems);
+          await Storage.saveItems(updatedItems);
+        },
+      },
+    ]
+  );
+};
+
 
     return (
       <TouchableOpacity
@@ -49,12 +78,16 @@ export default function HomeScreen({ navigation }) {
           style={{ marginRight: 10 }}
         />
         <View style={{ flex: 1 }}>
-          <Text style={styles.primary}>{primaryText}</Text>
-          {secondaryField ? <Text style={styles.secondary}>{secondaryText}</Text> : null}
-          {ratingField ? <Text style={styles.rating}>{ratingText}</Text> : null}
-          <Text style={isMarked ? styles.statusMarked : styles.statusUnmarked}>
-            {isMarked ? "Marked ✅" : "Not Marked ❌"}
-          </Text>
+          {listFields.length > 0 ? (
+            <>
+              {/* <Text style={styles.primary}>{formattedValue(listFields[0])}</Text> */}
+              {listFields.map((f) => (
+                <Text key={f.key} style={styles.secondary}>
+                  {f.label}: {formattedValue(f)}
+                </Text>
+              ))}
+            </>
+          ) : null}
         </View>
         <Ionicons name="chevron-forward" size={20} color="#999" />
       </TouchableOpacity>
@@ -83,6 +116,11 @@ export default function HomeScreen({ navigation }) {
           data={items}
           keyExtractor={(it) => String(it[idKey])}
           renderItem={renderItem}
+          ListHeaderComponent={
+            <Text style={{ textAlign: "center", marginTop: 10, color: "#666", fontSize: 16 }}>
+              Total {APP_CONFIG.entity.pluralLabel}: {listItemActive.length ?? 0}
+            </Text>
+          }
           contentContainerStyle={{ paddingBottom: 80 }}
         />
       )}

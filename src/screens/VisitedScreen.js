@@ -40,14 +40,15 @@ export default function VisitedScreen({ navigation }) {
     }
   }, [isFocused, loadMarked, countMarked]);
 
-  const primaryField = APP_CONFIG.fields.find(f => f.list && f.type !== "boolean");
-  const secondaryField = APP_CONFIG.fields.filter(f => f.key !== primaryField?.key && f.list && f.type !== "boolean")[0];
-  const ratingField = APP_CONFIG.fields.find(f => f.key === "rating") || APP_CONFIG.fields.find(f => f.type === "number" && f.list);
+  const listFields = APP_CONFIG.fields.filter(f => f.list);
 
   const renderItem = ({ item }) => {
-    const primaryText = primaryField ? String(item[primaryField.key] ?? "") : "";
-    const secondaryText = secondaryField ? String(item[secondaryField.key] ?? "") : "";
-    const ratingText = ratingField ? `Rating: ${item[ratingField.key]} ⭐` : "";
+    const formattedValue = (f) => {
+      const v = item[f.key];
+      if (f.type === "boolean") return v ? "✅" : "❌";
+      if (f.key === "rating" && (typeof v === "number" || typeof v === "string")) return `${v} ⭐`;
+      return String(v ?? "");
+    };
 
     return (
       <TouchableOpacity
@@ -56,10 +57,16 @@ export default function VisitedScreen({ navigation }) {
       >
         <Ionicons name="checkmark-circle" size={28} color="#28a745" style={{ marginRight: 10 }} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.primary}>{primaryText}</Text>
-          {secondaryField ? <Text style={styles.secondary}>{secondaryText}</Text> : null}
-          {ratingField ? <Text style={styles.rating}>{ratingText}</Text> : null}
-          <Text style={styles.statusMarked}>Marked ✅</Text>
+          {listFields.length > 0 ? (
+            <>
+              <Text style={styles.primary}>{formattedValue(listFields[0])}</Text>
+              {listFields.slice(1).map((f) => (
+                <Text key={f.key} style={styles.secondary}>
+                  {f.label}: {formattedValue(f)}
+                </Text>
+              ))}
+            </>
+          ) : null}
         </View>
         <Ionicons name="chevron-forward" size={20} color="#999" />
       </TouchableOpacity>
